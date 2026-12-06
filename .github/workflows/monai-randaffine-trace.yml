@@ -41,7 +41,9 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install "monai @ git+https://github.com/$REPO.git@$COMMIT"
       - name: Print pending metadata, not patient data
-        run: python monai_randaffine_trace.py | tee trace.json
+        run: |
+          set -o pipefail
+          python monai_randaffine_trace.py | tee trace.json
       - name: Keep raw machine-readable evidence
         if: always()
         uses: actions/upload-artifact@v4
