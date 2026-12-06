@@ -1,0 +1,79 @@
+name: MONAI candidate PR comparison (informational)
+
+on:
+  push:
+    paths:
+      - .github/workflows/monai-pr-comparison.yml
+      - monai_issue_9224_validation.py
+      - mask_integrity.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - candidate: pr-9164
+            repository: ThomasKierski/MONAI
+            commit: 12184ff6b950c2a586f6740f27b2a29148bef8ad
+          - candidate: pr-9269
+            repository: raviffg/MONAI
+            commit: 5139f7d7b555f31e8093030d35aec7a80e8b77d4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install CPU PyTorch and pinned candidate
+        env:
+          CANDIDATE_REPOSITORY: ${{ matrix.repository }}
+          CANDIDATE_COMMIT: ${{ matrix.commit }}
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "monai @ git+https://github.com/$CANDIDATE_REPOSITORY.git@$CANDIDATE_COMMIT"
+          python -m pip freeze > dependency-versions.txt
+
+      - name: Run exact independent synthetic test
+        run: python monai_issue_9224_validation.py > monai-result.json
+
+      - name: Summarize findings
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report = json.loads(Path("monai-result.json").read_text())
+          print(json.dumps(report, indent=2))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(
+                  f"## MONAI #9224: {os.environ['CANDIDATE']}\n"
+                  f"- MONAI version: {report['monai_version']}\n"
+                  f"- Eager status: {report['eager_status']}\n"
+                  f"- Lazy status: {report['lazy_status']}\n"
+                  f"- Eager fractional voxels: {report['eager_fractional_voxels']}\n"
+                  f"- Lazy fractional voxels: {report['lazy_fractional_voxels']}\n\n"
+                  "A reproducible, synthetic QA comparison only; not clinical validation.\n"
+              )
+          if report["eager_status"] == "fail":
+              raise SystemExit("Unexpected eager-baseline failure")
+          PY
+
+      - name: Attach exact candidate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monai-9224-${{ matrix.candidate }}
+          path: |
+            monai-result.json
+            dependency-versions.txt
+          if-no-files-found: warn
