@@ -1,0 +1,51 @@
+name: MONAI RandAffined pending metadata diagnosis
+
+on:
+  push:
+    paths:
+      - .github/workflows/monai-randaffine-trace.yml
+      - monai_randaffine_trace.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - candidate: dev
+            repository: Project-MONAI/MONAI
+            commit: dev
+          - candidate: pr-9164
+            repository: ThomasKierski/MONAI
+            commit: 12184ff6b950c2a586f6740f27b2a29148bef8ad
+          - candidate: pr-9269
+            repository: raviffg/MONAI
+            commit: 5139f7d7b555f31e8093030d35aec7a80e8b77d4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU PyTorch and MONAI snapshot
+        env:
+          REPO: ${{ matrix.repository }}
+          COMMIT: ${{ matrix.commit }}
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "monai @ git+https://github.com/$REPO.git@$COMMIT"
+      - name: Print pending metadata, not patient data
+        run: python monai_randaffine_trace.py | tee trace.json
+      - name: Keep raw machine-readable evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: randaffine-trace-${{ matrix.candidate }}
+          path: trace.json
+          if-no-files-found: warn
