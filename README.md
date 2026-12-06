@@ -72,17 +72,31 @@ The script uses only a synthetic cube. Compare released MONAI, current `dev`, an
 
 ## Independent evidence, 6 December 2026
 
-- 80 tests passed with Python, pytest, SciPy, NumPy and available PyTorch. No MONAI tests or real-patient data were run.
+- 80 tests passed locally with Python, pytest, SciPy, NumPy and available PyTorch. GitHub Actions also passed its Python 3.11/3.12/3.13 matrix (optional PyTorch test may be skipped there). No patient data were used.
 - 3D SciPy linear interpolation produced 3,968 fractional values; nearest-neighbor produced none in the tested setup.
 - 3D PyTorch bilinear resampling produced 1,024 fractional values; nearest-neighbor produced none in the tested setup.
 - A small connected component disappeared while another component of the same class remained. The original vocabulary guard correctly returned `pass`, and the optional component-overlap guard raised a `warning` on the **explicitly verified common grid**.
 - Image/mask affines with identical array shape but 2 mm positional offset triggered an alignment error.
 - Tests explicitly document false negatives: a shifted mask can preserve both class IDs and plausible metadata; neither vocabulary integrity nor metadata equality proves anatomical alignment.
 
+
+### MONAI #9224 GitHub Actions evidence (6 December 2026)
+
+The same synthetic Spacingd -> Rotated -> SpatialPadd case was executed using the released MONAI 1.6.2, MONAI dev (1.6.2+28.gf300d3d), and pinned heads of the two proposed fixes:
+
+| MONAI snapshot | Fractional voxels, eager | Fractional voxels, lazy |
+|---|---:|---:|
+| Release 1.6.2 | 0 | 2,469 |
+| dev (1.6.2+28.gf300d3d) | 0 | 2,469 |
+| PR #9164 (12184ff6) | 0 | 0 |
+| PR #9269 (5139f7d) | 0 | 0 |
+
+Reproducible CI runs: [release/dev](https://github.com/aambroj/medical-mask-integrity-guard/actions/runs/47653990147) and [PR snapshots](https://github.com/aambroj/medical-mask-integrity-guard/actions/runs/47654153537). The eager pipeline reported a warning because resampling legitimately changed its output shape; no fractional labels were observed. A passing result means only that this synthetic categorical-value invariant held in this test, **not** that all lazy pipeline semantics are correct or that either PR is ready to merge.
+
 ## Open limitations and validation required
 
 - No patient data, pathology labels, outcome measures, radiologist review, clinical validation, regulatory testing or prospective safety evidence.
-- No direct validation of MONAI #9224 because this environment cannot install MONAI or connect to PyPI.
+- Direct synthetic MONAI validation was performed in isolated GitHub Actions runners, not in the local development environment. The original pipeline produced 2,469 fractional voxels on MONAI 1.6.2 and dev; both open PR snapshots #9164 and #9269 reduced the count to zero in that one case. Full MONAI regression and patient-level validation remain unperformed.
 - Not a validator for probability maps, soft labels, multi-channel one-hot tensors, deformable/nonlinear maps or patient identity.
 - Geometry checks assume matching physical coordinate conventions and units; reading raw DICOM/NIfTI metadata needs specialized format handling.
 - Connected-component overlap should **not** be inferred from class counts or metadata equality alone; it requires validated stable grid correspondence and a transform for which spatial overlap is expected.
