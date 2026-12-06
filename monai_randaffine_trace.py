@@ -41,7 +41,8 @@ def run():
         ('RandAffined', RandAffined('label', prob=1.0, rotate_range=(0, 0, 0.3), mode='nearest', lazy=True)),
         ('Spacingd', Spacingd('label', pixdim=1.3, mode='nearest', lazy=True)),
     ]:
-        transform.set_random_state(seed=97)
+        if hasattr(transform, 'set_random_state'):
+            transform.set_random_state(seed=97)
         out = transform({'label': data.clone()})['label']
         pending = out.pending_operations
         result['transforms'][name] = {
